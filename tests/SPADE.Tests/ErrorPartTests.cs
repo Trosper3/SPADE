@@ -137,15 +137,45 @@ public class ErrorPartTests
         Assert.Null(e.ExpectedIn);
     }
 
+    // Element is shortened like the message, so a server that echoes it doesn't echo a huge part.
     [Fact]
-    public void ElementIsInFullWhenTheMessageShortensIt()
+    public void ElementIsShortenedLikeTheMessage()
     {
         string big = "{" + string.Join(",", Enumerable.Range(0, 1000)) + "}";
         SpadeParseException e = Fails("{L | L is list}", big);
         Assert.Contains("...", e.Message);
         Assert.Equal("L", e.Part);
-        Assert.Equal(new UtilCollection(big).ToString(), e.Element);
-        Assert.True(e.Element!.Length > 1000);
+        string full = new UtilCollection(big).ToString();
+        Assert.Equal(full.Substring(0, SpadeParseException.MaxTextLength) + "...", e.Element);
+        Assert.Contains(e.Element!, e.Message);
+    }
+
+    // A part megabytes long makes a small error: message, Element and MissingValue are all bounded.
+    [Fact]
+    public void HugePartsMakeSmallErrors()
+    {
+        int limit = SpadeParseException.MaxTextLength + 3;
+        string hugeValue = new string('x', 2_000_000);
+
+        SpadeParseException value = Fails("{(N,K) | N is set, K in N}", $"({{a}},{hugeValue})");
+        Assert.Equal("K", value.Part);
+        Assert.True(value.Element!.Length <= limit);
+        Assert.True(value.MissingValue!.Length <= limit);
+        Assert.Equal("N", value.ExpectedIn);
+        Assert.True(value.Message.Length < 200);
+
+        string hugeEdge = "{" + string.Join(",", Enumerable.Range(0, 200_000)) + "}";
+        SpadeParseException edge = Fails("{(N,E) | N is set, E subset N unorderedcross N}", $"({{1,2}},{{{hugeEdge}}})");
+        Assert.True(edge.Element!.Length <= limit);
+        Assert.True(edge.Message.Length < 200);
+
+        // A failure inside a nested set is claimed by the outer part, with a shortened element.
+        string hugePair = $"({hugeValue},1)";
+        SpadeParseException nested = Fails("{(N,E) | N is set, E subset {(u,v) | u is N, v is N}}", $"({{1}},{{{hugePair}}})");
+        Assert.Equal("E", nested.Part);
+        Assert.True(nested.Element!.Length <= limit);
+        Assert.True(nested.MissingValue!.Length <= limit);
+        Assert.Equal("N", nested.ExpectedIn);
     }
 
     [Fact]

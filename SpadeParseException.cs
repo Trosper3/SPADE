@@ -6,6 +6,22 @@ namespace SPADE;
 /// </summary>
 public class SpadeParseException : FormatException
 {
+    /// <summary>
+    /// The most characters of instance text an error repeats, in its message, <see cref="Element"/> or
+    /// <see cref="MissingValue"/>. Longer text is cut to this many characters followed by "...", so an error
+    /// about a huge part stays small enough to log or send back.
+    /// </summary>
+    public const int MaxTextLength = 60;
+
+    // Cuts instance text the same way messages do.
+    private static string? Shorten(string? text)
+    {
+        return text == null || text.Length <= MaxTextLength ? text : text.Substring(0, MaxTextLength) + "...";
+    }
+
+    private readonly string? element;
+    private readonly string? missingValue;
+
     /// <summary>Character position in the instance string, counting from 1, when the error has one.</summary>
     public int? Position { get; }
 
@@ -24,16 +40,18 @@ public class SpadeParseException : FormatException
     public string? Part { get; internal init; }
 
     /// <summary>
-    /// The member or value of <see cref="Part"/> that failed, in full, e.g. "{1,9}" for an edge that
-    /// isn't a member, or the whole value for a failed type check. The message may shorten it; this doesn't.
+    /// The member or value of <see cref="Part"/> that failed, e.g. "{1,9}" for an edge that isn't a member,
+    /// or the whole value for a failed type check. Cut to <see cref="MaxTextLength"/> characters and "...",
+    /// like the message, when longer.
     /// </summary>
-    public string? Element { get; internal init; }
+    public string? Element { get => element; internal init => element = Shorten(value); }
 
     /// <summary>
     /// When <see cref="Element"/> failed because a piece of it is missing from another part, that piece,
     /// e.g. "9" for the edge {1,9} when N is {1,2}. Null when the set isn't built from parts, such as <c>int</c>.
+    /// Cut to <see cref="MaxTextLength"/> characters and "...", like the message, when longer.
     /// </summary>
-    public string? MissingValue { get; internal init; }
+    public string? MissingValue { get => missingValue; internal init => missingValue = Shorten(value); }
 
     /// <summary>The part <see cref="MissingValue"/> is missing from, e.g. "N". Null when <see cref="MissingValue"/> is.</summary>
     public string? ExpectedIn { get; internal init; }

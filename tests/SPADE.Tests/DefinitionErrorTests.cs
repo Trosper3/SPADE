@@ -73,4 +73,17 @@ public class DefinitionErrorTests
     {
         Assert.Equal("expected a value, { or ( at position 9, found end of input", Fails(Graph, "({1,2},{").Message);
     }
+
+    // Constraints run in the order they are written, so the first written one that fails is
+    // reported: here N's type, not E's membership in a value.
+    [Fact]
+    public void FirstWrittenConstraintFailsFirst()
+    {
+        Assert.Equal(
+            "Constraint N is set failed: 5 is not a set",
+            Fails("{(N,E) | N is set, E subset N}", "(5,{a})").Message);
+        Assert.Equal(
+            "Constraint E subset N failed: a is not a member",
+            Fails("{(N,E) | E subset N, N is set}", "(5,{a})").Message);
+    }
 }

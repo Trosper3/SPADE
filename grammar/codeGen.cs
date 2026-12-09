@@ -211,7 +211,9 @@ class codeGen : IcollListener
     public void ExitSet([NotNull] collParser.SetContext context)
     {
         setDescriptorStack.Push(
-            new SetDescriptor(map, formatStack.Pop(), new List<ConstraintDescriptor>(constraintDescriptorStack))
+            // A stack lists its newest item first; reversed, the constraints run in the order they
+            // are written, so the first one written that fails is the one reported.
+            new SetDescriptor(map, formatStack.Pop(), constraintDescriptorStack.Reverse().ToList())
         );
 
         constraintDescriptorStack = constraintDescriptorStackStack.Pop();

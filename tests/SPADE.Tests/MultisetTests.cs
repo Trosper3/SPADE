@@ -61,6 +61,21 @@ public class MultisetTests
         Assert.Equal(2, multiset.CountOf(new UtilCollection("1")));
     }
 
+    // A set read without duplicates keeps no copy of its elements as written, until one is added.
+    [Fact]
+    public void AddingTheFirstDuplicateKeepsCounts()
+    {
+        UtilCollection set = new UtilCollection("{1,2}");
+        Assert.Equal(2, set.AsMultiset().Count());
+
+        set.Add(new UtilCollection("2"));
+        set.Add(new UtilCollection("3"));
+        UtilCollection multiset = set.AsMultiset();
+        Assert.Equal(4, multiset.Count());
+        Assert.Equal(2, multiset.CountOf(new UtilCollection("2")));
+        Assert.Equal(3, set.Count());
+    }
+
     [Fact]
     public void SetBuiltInCodeBecomesMultisetOfItsElements()
     {
@@ -176,6 +191,51 @@ public class MultisetTests
         SpadeParseException e = Assert.Throws<SpadeParseException>(
             () => Parse("{N | N is multiset, N subset int}", "{3,3,x}"));
         Assert.Equal("Constraint N subset int failed: x is not a member", e.Message);
+    }
+
+    // --- subset between multisets counts occurrences (review on #17) ---
+
+    [Fact]
+    public void SubsetOfAMultisetCountsOccurrences()
+    {
+        SpadeParseException e = Assert.Throws<SpadeParseException>(
+            () => Parse("{(N,S) | N is multiset, S is multiset, S subset N}", "({7},{7,7})"));
+        Assert.Equal("Constraint S subset N failed: 7 occurs 2 times, more than the 1 in {7}", e.Message);
+    }
+
+    [Theory]
+    [InlineData("({7,7,1},{7,7})")]
+    [InlineData("({7,1},{})")]
+    [InlineData("({7,7},{7,7})")]
+    public void SubmultisetsPass(string instance)
+    {
+        Parse("{(N,S) | N is multiset, S is multiset, S subset N}", instance);
+    }
+
+    [Fact]
+    public void SubsetCountsWhereverIsMultisetIsWritten()
+    {
+        Assert.Throws<SpadeParseException>(
+            () => Parse("{(N,S) | S subset N, N is multiset, S is multiset}", "({7},{7,7})"));
+    }
+
+    [Theory]
+    [InlineData("({7,7},{1},{7,7,1})", true)]
+    [InlineData("({7},{1},{7,1})", true)]
+    [InlineData("({7},{7},{7,7})", false)] // union takes the larger count, 1, not the sum
+    [InlineData("({7},{1},{7,7})", false)]
+    public void SubsetOfAUnionUsesTheLargerCount(string instance, bool passes)
+    {
+        const string grammar = "{(A,B,S) | A is multiset, B is multiset, S is multiset, S subset A union B}";
+        if (passes) Parse(grammar, instance);
+        else Assert.Throws<SpadeParseException>(() => Parse(grammar, instance));
+    }
+
+    [Fact]
+    public void AMultisetInAPlainSetIsCheckedByMembership()
+    {
+        // N is a set, so it has no counts to compare: each occurrence in S only has to be a member of N.
+        Parse("{(N,S) | S is multiset, S subset N}", "({7},{7,7})");
     }
 
     [Theory]
