@@ -75,7 +75,11 @@ class SetDescriptor
         genSet = () => throw new Exception("Can't generate infinite integer set");
     }
 
-    public SetDescriptor(Dictionary<string, UtilCollection> _map, FormatDescriptor formatDescriptor, List<ConstraintDescriptor> constraintDescriptors)
+    /// <param name="nested">
+    /// True for a definition inside another one, such as {C | C is list int} in "E subset {C | C is list int}". Its
+    /// names are its own: once a member is checked, any outer part it shadowed gets its value back (review on #47).
+    /// </param>
+    public SetDescriptor(Dictionary<string, UtilCollection> _map, FormatDescriptor formatDescriptor, List<ConstraintDescriptor> constraintDescriptors, bool nested = false)
     {
         map = _map;
         declaredNames.UnionWith(formatDescriptor.names);
@@ -83,14 +87,29 @@ class SetDescriptor
         constraintDescriptors = constraintDescriptors.OrderBy(c => c.DeclaresMultiset ? 0 : 1).ToList();
         isMember = (collection) =>
         {
-            formatDescriptor.parseFunc(map, collection);
-            // Size names start free for each instance, and are shared by its constraints (#30).
-            SizeBindings sizes = new(map, formatDescriptor.names);
-            foreach (ConstraintDescriptor constraintDescriptor in constraintDescriptors)
+            Dictionary<string, UtilCollection?> shadowed = new();
+            if (nested)
+                foreach (string name in formatDescriptor.names)
+                    shadowed.TryAdd(name, map.GetValueOrDefault(name));
+            try
             {
-                constraintDescriptor.check(map, sizes);
+                formatDescriptor.parseFunc(map, collection);
+                // Size names start free for each instance, and are shared by its constraints (#30).
+                SizeBindings sizes = new(map, formatDescriptor.names);
+                foreach (ConstraintDescriptor constraintDescriptor in constraintDescriptors)
+                {
+                    constraintDescriptor.check(map, sizes);
+                }
+                return true;
             }
-            return true;
+            finally
+            {
+                foreach (var (name, value) in shadowed)
+                {
+                    if (value == null) map.Remove(name);
+                    else map[name] = value;
+                }
+            }
         };
 
         genSet = () => throw new NotImplementedException("generating every set descriptor not implemented");

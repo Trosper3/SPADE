@@ -315,6 +315,26 @@ public class TensorTests
         Assert.Contains("a has 1 value but m is 2 (from b)", e.Message);
     }
 
+    // A nested definition may reuse a top-level name; its tensors stay its own (review on #47).
+    [Theory]
+    [InlineData("{(C,E) | C is matrix int, E subset {C | C is list int}}")]
+    [InlineData("{(C,E) | E subset {C | C is list int}, C is matrix int}")]
+    public void ANestedNameDoesNotReplaceTheTopLevelTensor(string grammar)
+    {
+        StringParser p = Parse(grammar, "(((1,2),(3,4)),{(5,6,7)})");
+        Tensor c = p.GetTensor("C");
+        Assert.Equal(new[] { 2, 2 }, c.Shape);
+        Assert.Equal(4, c.GetInt(1, 1));
+        Assert.Equal("((1,2),(3,4))", p["C"].ToString());
+    }
+
+    [Fact]
+    public void ANestedPartIsNotATopLevelTensor()
+    {
+        StringParser p = Parse("{E | E subset {C | C is list int}}", "{(5,6,7)}");
+        Assert.False(p.TryGetTensor("C", out _));
+    }
+
     // Empty and degenerate cases.
 
     [Fact]
