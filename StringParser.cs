@@ -62,7 +62,7 @@ public class StringParser
         ParseTreeWalker.Default.Walk(gen, definitionTree);
         gen.Parse(new UtilCollection(instance));
 
-        ParsedInstance result = new ParsedInstance(gen.map);
+        ParsedInstance result = new ParsedInstance(gen.map, gen.tensors);
 #pragma warning disable CS0618 // map is kept for callers written before parse() returned a result.
         map = gen.map;
         tensors = gen.tensors;
@@ -74,6 +74,7 @@ public class StringParser
     /// <summary>
     /// A part of the last instance parsed declared "is list int", "is matrix int" or "is tensor 3 number", read as a
     /// tensor with a shape (#30). Throws KeyNotFoundException when the part isn't declared with an element type.
+    /// When several threads parse with this parser, use <see cref="ParsedInstance.GetTensor"/> on the result instead.
     /// </summary>
     public Tensor GetTensor(string key)
     {

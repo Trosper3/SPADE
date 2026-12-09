@@ -96,4 +96,68 @@ public class ParsedInstanceTests
         Parallel.For(0, seen.Length, i => seen[i] = parser.Definition);
         Assert.All(seen, d => Assert.Same(seen[0], d));
     }
+
+    // Tensors belong to the result too, so they are per parse (#30).
+
+    [Fact]
+    public void ResultHoldsTheTensors()
+    {
+        ParsedInstance result = new StringParser("{(C,d) | C is matrix int size m n, d is list int size m}").parse("(((1,2),(3,4)),(5,6))");
+
+        Assert.Equal(new[] { 2, 2 }, result.GetTensor("C").Shape);
+        Assert.Equal(6, result.GetTensor("d").GetInt(1));
+        Assert.Equal(new[] { "C", "d" }, result.Tensors.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.True(result.TryGetTensor("d", out Tensor? d));
+        Assert.Equal(2, d!.Count);
+    }
+
+    [Fact]
+    public void PartWithoutAnElementTypeIsNotATensor()
+    {
+        ParsedInstance result = new StringParser("{(N,L) | N is set, L is list}").parse("({1},(1,2))");
+
+        Assert.Throws<KeyNotFoundException>(() => result.GetTensor("L"));
+        Assert.False(result.TryGetTensor("N", out _));
+        Assert.Empty(result.Tensors);
+    }
+
+    [Theory]
+    [InlineData("{(C,E) | C is matrix int, E subset {C | C is list int}}")]
+    [InlineData("{(C,E) | E subset {C | C is list int}, C is matrix int}")]
+    public void ANestedNameDoesNotReplaceTheTopLevelTensorInTheResult(string definition)
+    {
+        ParsedInstance result = new StringParser(definition).parse("(((1,2),(3,4)),{(5,6,7)})");
+
+        Assert.Equal(new[] { 2, 2 }, result.GetTensor("C").Shape);
+        Assert.Equal("((1,2),(3,4))", result["C"].ToString());
+        Assert.False(new StringParser("{E | E subset {C | C is list int}}").parse("{(5,6,7)}").TryGetTensor("C", out _));
+    }
+
+    [Fact]
+    public void LaterParsesDontChangeAResultsTensors()
+    {
+        StringParser parser = new("{v | v is list int}");
+        ParsedInstance first = parser.parse("(1,2)");
+        parser.parse("(3,4,5)");
+
+        Assert.Equal(new[] { 2 }, first.GetTensor("v").Shape);
+        Assert.Equal(new[] { 3 }, parser.GetTensor("v").Shape);
+    }
+
+    [Fact]
+    public void TensorsFromOneParserSharedByManyThreads()
+    {
+        StringParser parser = new("{(n,v) | n is int, v is list int size n}");
+        Parallel.For(1, 2001, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            int n = i % 7 + 1;
+            string values = string.Join(",", Enumerable.Range(i, n));
+            ParsedInstance result = parser.parse($"({n},({values}))");
+
+            Tensor v = result.GetTensor("v");
+            Assert.Equal(new[] { n }, v.Shape);
+            Assert.Equal(i, v.GetInt(0));
+            Assert.Equal(i + n - 1, v.GetInt(n - 1));
+        });
+    }
 }
