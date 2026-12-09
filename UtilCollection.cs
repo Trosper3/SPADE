@@ -8,9 +8,15 @@ namespace SPADE;
 
 public class UtilCollection
 {
-    private HashSet<UtilCollection> set = new HashSet<UtilCollection>();
-    private List<UtilCollection> list = new List<UtilCollection>();
+    // Made only when needed: a value uses neither, a set only `set`, a list only `list`. An
+    // instance can hold millions of values, and two empty containers each more than doubled them.
+    private HashSet<UtilCollection>? set;
+    private List<UtilCollection>? list;
     private string? value;
+
+    // Shared stand-ins for a container not made yet. Only ever read, never changed.
+    private static readonly HashSet<UtilCollection> NoSet = new();
+    private static readonly List<UtilCollection> NoList = new();
 
     private bool isOrdered;
     private bool isValue;
@@ -47,6 +53,23 @@ public class UtilCollection
     internal static UtilCollection FromValue(string value)
     {
         return new UtilCollection { value = value, isValue = true };
+    }
+
+    // The scanner's own lists, taken over rather than copied: nothing else holds them.
+    internal static UtilCollection FromListItems(List<UtilCollection> items)
+    {
+        items.TrimExcess();
+        return new UtilCollection { list = items, isOrdered = true };
+    }
+
+    internal static UtilCollection FromSetItems(List<UtilCollection> items)
+    {
+        return FromOwnedSet(new HashSet<UtilCollection>(items));
+    }
+
+    private static UtilCollection FromOwnedSet(HashSet<UtilCollection> items)
+    {
+        return new UtilCollection { set = items };
     }
 
     public UtilCollection(HashSet<string> set_)
@@ -87,13 +110,13 @@ public class UtilCollection
         get
         {
             if (!isOrdered) throw new InvalidOperationException("Cannot index into a set");
-            return list[index];
+            return ListOrEmpty[index];
         }
         set
         {
             if (!isOrdered) throw new InvalidOperationException("Cannot index into a set");
             ThrowIfFrozen();
-            list[index] = value;
+            ListOrEmpty[index] = value;
         }
     }
 
@@ -102,11 +125,11 @@ public class UtilCollection
         ThrowIfFrozen();
         if (isOrdered)
         {
-            list.Add(item);
+            (list ??= new()).Add(item);
         }
         else
         {
-            set.Add(item);
+            (set ??= new()).Add(item);
         }
     }
 
@@ -115,9 +138,9 @@ public class UtilCollection
         if (isValue) throw new InvalidOperationException("Cannot enumerate over a value");
 
         if (isOrdered)
-            return list.GetEnumerator();
+            return ListOrEmpty.GetEnumerator();
         else
-            return set.GetEnumerator();
+            return SetOrEmpty.GetEnumerator();
     }
 
     public void assertPair(int len)
@@ -167,22 +190,22 @@ public class UtilCollection
     {
         if (isOrdered)
         {
-            return list.Contains(collection);
+            return ListOrEmpty.Contains(collection);
         }
         else
         {
-            return set.Contains(collection);
+            return SetOrEmpty.Contains(collection);
         }
     }
     public int Count()
     {
         if (isOrdered)
         {
-            return list.Count;
+            return ListOrEmpty.Count;
         }
         else
         {
-            return set.Count;
+            return SetOrEmpty.Count;
         }
     }
 
@@ -196,7 +219,7 @@ public class UtilCollection
         if (isOrdered != other.isOrdered) throw new InvalidOperationException("Can't take the intersection of a set and a list");
         if (!isOrdered)
         {
-            return new UtilCollection(set.Intersect(other.set).ToHashSet());
+            return FromOwnedSet(SetOrEmpty.Intersect(other.SetOrEmpty).ToHashSet());
         }
         else
         {
@@ -209,7 +232,7 @@ public class UtilCollection
         if (isOrdered != other.isOrdered) throw new InvalidOperationException("Can't take the union of a set and a list");
         if (!isOrdered)
         {
-            return new UtilCollection(set.Union(other.set).ToHashSet());
+            return FromOwnedSet(SetOrEmpty.Union(other.SetOrEmpty).ToHashSet());
         }
         else
         {
@@ -247,11 +270,11 @@ public class UtilCollection
 
         if (isOrdered)
         {
-            return list.SequenceEqual(other.list);
+            return ListOrEmpty.SequenceEqual(other.ListOrEmpty);
         }
         else
         {
-            return set.SetEquals(other.set);
+            return SetOrEmpty.SetEquals(other.SetOrEmpty);
         }
     }
 
@@ -306,7 +329,7 @@ public class UtilCollection
         {
             HashCode hash = new HashCode();
             hash.Add(isOrdered);
-            foreach (UtilCollection item in list)
+            foreach (UtilCollection item in ListOrEmpty)
             {
                 hash.Add(item);
             }
@@ -317,11 +340,11 @@ public class UtilCollection
         // an order-independent sum rather than hashing ToString(), which
         // follows insertion order.
         int sum = 0;
-        foreach (UtilCollection item in set)
+        foreach (UtilCollection item in SetOrEmpty)
         {
             sum = unchecked(sum + item.GetHashCode());
         }
-        return HashCode.Combine(isOrdered, set.Count, sum);
+        return HashCode.Combine(isOrdered, SetOrEmpty.Count, sum);
     }
 
     public List<UtilCollection> ToList()
@@ -329,13 +352,17 @@ public class UtilCollection
         if (isOrdered)
         {
             // A copy, so changes to it can't reach a collection that may already be frozen.
-            return new List<UtilCollection>(list);
+            return new List<UtilCollection>(ListOrEmpty);
         }
         else
         {
-            return set.ToList();
+            return SetOrEmpty.ToList();
         }
     }
+
+    private HashSet<UtilCollection> SetOrEmpty => set ?? NoSet;
+
+    private List<UtilCollection> ListOrEmpty => list ?? NoList;
 
     override public string ToString()
     {

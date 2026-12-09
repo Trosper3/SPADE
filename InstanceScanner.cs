@@ -92,8 +92,8 @@ internal class InstanceScanner
             }
         }
 
-        if (open == '(') return new UtilCollection(items);
-        return new UtilCollection(items.ToHashSet());
+        if (open == '(') return UtilCollection.FromListItems(items);
+        return UtilCollection.FromSetItems(items);
     }
 
     private UtilCollection ParseValue()
