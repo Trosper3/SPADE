@@ -236,7 +236,9 @@ class codeGen : IcollListener
         // The top-level definition's own constraint stack sits alone on the stack of stacks; a nested one's sits above it.
         bool nested = constraintDescriptorStackStack.Count > 1;
         setDescriptorStack.Push(
-            new SetDescriptor(map, formatStack.Pop(), new List<ConstraintDescriptor>(constraintDescriptorStack), nested)
+            // A stack lists its newest item first; reversed, the constraints run in the order they
+            // are written, so the first one written that fails is the one reported.
+            new SetDescriptor(map, formatStack.Pop(), constraintDescriptorStack.Reverse().ToList(), nested)
         );
 
         constraintDescriptorStack = constraintDescriptorStackStack.Pop();

@@ -237,12 +237,12 @@ public class TensorTests
     [Fact]
     public void IlpMismatchNamesTheSizeAndWhereItCameFrom()
     {
-        // Constraints are checked from the last to the first, so d gives m its value and C is blamed.
+        // Constraints are checked in the order written, so C gives m its value and d is blamed.
         SpadeParseException e = Fails(Ilp, "(((1,2),(3,4),(5,6)),(1,2,3,4))");
 
-        Assert.Equal("Constraint C is matrix int size m n failed: C has 3 rows but m is 4 (from d)", e.Message);
-        Assert.Equal("C", e.Part);
-        Assert.Equal("((1,2),(3,4),(5,6))", e.Element);
+        Assert.Equal("Constraint d is list int size m failed: d has 4 values but m is 3 (from C)", e.Message);
+        Assert.Equal("d", e.Part);
+        Assert.Equal("(1,2,3,4)", e.Element);
     }
 
     [Fact]
@@ -250,9 +250,9 @@ public class TensorTests
     {
         SpadeParseException e = Fails("{(C,d) | d is list int size m, C is matrix int size m n}", "(((1,2),(3,4),(5,6)),(1,2))");
 
-        Assert.Equal("Constraint d is list int size m failed: d has 2 values but m is 3 (from C)", e.Message);
-        Assert.Equal("d", e.Part);
-        Assert.Equal("(1,2)", e.Element);
+        Assert.Equal("Constraint C is matrix int size m n failed: C has 3 rows but m is 2 (from d)", e.Message);
+        Assert.Equal("C", e.Part);
+        Assert.Equal("((1,2),(3,4),(5,6))", e.Element);
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public class TensorTests
 
         SpadeParseException e = Fails("{E | E subset {(a,b) | a is list int size m, b is list int size m}}", "{((1),(2,3))}");
         Assert.Equal("E", e.Part);
-        Assert.Contains("a has 1 value but m is 2 (from b)", e.Message);
+        Assert.Contains("b has 2 values but m is 1 (from a)", e.Message);
     }
 
     // A nested definition may reuse a top-level name; its tensors stay its own (review on #47).
