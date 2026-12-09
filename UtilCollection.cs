@@ -18,6 +18,13 @@ public class UtilCollection
     private static readonly HashSet<UtilCollection> NoSet = new();
     private static readonly List<UtilCollection> NoList = new();
 
+    // A list's elements, hashed, so Contains on a list takes O(1) on average instead of a scan:
+    // checking "S subset L" for a list L was O(n²). Built on the first Contains, kept in step by
+    // Add, and dropped when an element is replaced. Building it hashes, and so freezes, the
+    // elements (not the list), as putting them in a set would. On a frozen list it never goes
+    // stale, and building it twice from two threads at once only wastes work.
+    private volatile HashSet<UtilCollection>? index;
+
     private bool isOrdered;
     private bool isValue;
 
@@ -117,6 +124,8 @@ public class UtilCollection
             if (!isOrdered) throw new InvalidOperationException("Cannot index into a set");
             ThrowIfFrozen();
             ListOrEmpty[index] = value;
+            // The old element may not be anywhere else in the list now, so start the index again.
+            this.index = null;
         }
     }
 
@@ -126,6 +135,7 @@ public class UtilCollection
         if (isOrdered)
         {
             (list ??= new()).Add(item);
+            index?.Add(item);
         }
         else
         {
@@ -190,12 +200,24 @@ public class UtilCollection
     {
         if (isOrdered)
         {
-            return ListOrEmpty.Contains(collection);
+            return ListIndex().Contains(collection);
         }
         else
         {
             return SetOrEmpty.Contains(collection);
         }
+    }
+
+    private HashSet<UtilCollection> ListIndex()
+    {
+        HashSet<UtilCollection>? built = index;
+        if (built == null)
+        {
+            // Filled before it is shared, so another thread never sees it half built.
+            built = new HashSet<UtilCollection>(ListOrEmpty);
+            index = built;
+        }
+        return built;
     }
     public int Count()
     {
