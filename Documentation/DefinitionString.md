@@ -78,7 +78,7 @@ Some definitions can't be checked, so they are rejected when the definition stri
 
 Since `matrix`, `tensor` and `size` are keywords, they can't be used as names in the format string or a constraint.
 
-After parsing, `StringParser.GetTensor(name)` returns the part as a `Tensor`, with its `ElementType`, `Shape` (for example `[2, 3]` for 2 rows of 3), `Rank`, `Count`, and its elements by index, counting from 0: `t[1, 2]`, `t.GetInt(1, 2)` or `t.GetNumber(1, 2)`. `parser["C"]` still returns the nested lists. The parts' element types, ranks and sizes are also in the [definition description](example.md#describing-a-definition-string).
+After parsing, `GetTensor(name)` on the `ParsedInstance` that `parse` returns gives the part as a `Tensor` (`TryGetTensor` and `Tensors` too; `StringParser.GetTensor` gives the last parse's, for older code), with its `ElementType`, `Shape` (for example `[2, 3]` for 2 rows of 3), `Rank`, `Count`, and its elements by index, counting from 0: `t[1, 2]`, `t.GetInt(1, 2)` or `t.GetNumber(1, 2)`. `result["C"]` still returns the nested lists. The parts' element types, ranks and sizes are also in the [definition description](example.md#describing-a-definition-string).
 
 #### Literal
 It will also be possible to specify an object as a literal, using the same format as instance strings, although this is not implemented yet. Until then, a definition string with a literal set or list is rejected.
