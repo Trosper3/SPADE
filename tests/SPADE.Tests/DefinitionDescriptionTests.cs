@@ -229,8 +229,7 @@ public class DefinitionDescriptionTests
     public void ValidDefinitionsStillConstructAndParse(string definition, string instance)
     {
         StringParser parser = new(definition);
-        parser.parse(instance);
-        Assert.NotEmpty(parser.map);
+        Assert.NotEmpty(parser.parse(instance).Parts);
     }
 
     [Fact]

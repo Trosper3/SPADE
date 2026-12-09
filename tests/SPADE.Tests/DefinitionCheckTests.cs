@@ -7,11 +7,9 @@ namespace SPADE.Tests;
 // membership, and what can't be checked is rejected when the definition is read.
 public class DefinitionCheckTests
 {
-    private static StringParser Parse(string definition, string instance)
+    private static ParsedInstance Parse(string definition, string instance)
     {
-        StringParser parser = new StringParser(definition);
-        parser.parse(instance);
-        return parser;
+        return new StringParser(definition).parse(instance);
     }
 
     private static string Fails(string definition, string instance)

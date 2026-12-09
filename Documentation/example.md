@@ -17,17 +17,17 @@ string definitionString = "{(N,E) | N is set, E subset N cross N}";
 string instanceString = "({A,B,C,D},{(A,B),(B,C),(C,D),(D,A),(A,C)})";
 
 StringParser graph = new(definitionString);
-graph.parse(instanceString);
+ParsedInstance instance = graph.parse(instanceString);
     
-Console.WriteLine(graph["N"]);
+Console.WriteLine(instance["N"]);
 
-foreach (UtilCollection c in graph["E"])
+foreach (UtilCollection c in instance["E"])
 {
     Console.WriteLine(c);
 }
 ```
 
-Above is example code for parsing a graph type problem. The StringParser class is provided with a [definition string](DefinitionString.md), and then with an [instance string](InstanceString.md). It then parses and verifies the instance string. Now, you can access items of that problem by using a key access, which returns a [UtilCollection](utilcollection.md) class, which can then be further used however you need to use it. 
+Above is example code for parsing a graph type problem. The StringParser class is provided with a [definition string](DefinitionString.md), and then with an [instance string](InstanceString.md). It then parses and verifies the instance string, and returns a `ParsedInstance` holding its parts. Now, you can access items of that problem by using a key access, which returns a [UtilCollection](utilcollection.md) class, which can then be further used however you need to use it. `instance.Parts` lists every part, and `TryGetPart` looks one up without throwing.
 
 The parser's own indexer (`graph["N"]`) and its `map` field also hold the last instance parsed, for code written before `parse` returned a result. Prefer the result: it belongs to one parse, so one `StringParser` can be shared by several threads (see [threads](threads.md)), while the parser's indexer is overwritten by every parse.
 
