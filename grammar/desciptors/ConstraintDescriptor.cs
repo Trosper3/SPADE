@@ -87,6 +87,20 @@ class ConstraintDescriptor
                     {
                         throw Failure($"{Describe(map[term])} is not a set");
                     }
+                    // Between two multisets, subset counts: {7,7} is not in {7} (#1).
+                    UtilCollection? whole = set.collection?.Invoke();
+                    if (map[term].IsMultiset() && whole != null && whole.IsMultiset())
+                    {
+                        UtilCollection part = map[term];
+                        foreach (UtilCollection item in part)
+                        {
+                            if (part.CountOf(item) > whole.CountOf(item))
+                            {
+                                throw Failure($"{Describe(item)} occurs {part.CountOf(item)} times, more than the {whole.CountOf(item)} in {Describe(whole)}");
+                            }
+                        }
+                        break;
+                    }
                     foreach (UtilCollection item in map[term])
                     {
                         if (!set.isMember(item))

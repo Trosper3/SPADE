@@ -16,6 +16,11 @@ class SetDescriptor
 
     public Dictionary<String, UtilCollection> map;
 
+    // The finite collection this descriptor stands for, when it names one: "N", a literal such as {1,2}, or a union or
+    // intersection of those. Null for int, cross products and nested definitions, whose members can only be tested
+    // one at a time. A multiset subset constraint uses it to compare how often each element occurs (#1).
+    public Func<UtilCollection>? collection;
+
     public SetDescriptor(Dictionary<String, UtilCollection> _map)
     {
         map = _map;
@@ -34,6 +39,7 @@ class SetDescriptor
         map = _map;
         isMember = (checkedColl) => collection.Contains(checkedColl);
         genSet = () => collection;
+        this.collection = () => collection;
     }
 
     public SetDescriptor(Dictionary<String, UtilCollection> _map, String name)
@@ -41,6 +47,7 @@ class SetDescriptor
         map = _map;
         isMember = (checkedColl) => map[name].Contains(checkedColl);
         genSet = () => map[name];
+        collection = () => map[name];
     }
 
     public SetDescriptor(Dictionary<String, UtilCollection> _map, BuiltInSet builtInSet)
@@ -87,18 +94,24 @@ class SetDescriptor
     {
         Func<UtilCollection, bool> _isMember = (a) =>
         {
-            // Each member is a set of nodes, like the edge {a,b}. A list such as (a,b)
-            // is an ordered pair and belongs to cross, and a plain value is not an edge.
+            // Each member is an unordered pair {x,y}: one element x from the left set and one
+            // element y from the right, like the edge {a,b}. A list such as (a,b) is an ordered
+            // pair and belongs to cross, and a plain value is not an edge.
             if (a.IsValue() || a.IsOrdered()) return false;
 
-            foreach (UtilCollection item in a)
+            // {a,a} reads as {a}, so a pair has 1 element (x = y, which must then be in both
+            // sets) or 2 (one from each side, either way round). {} and {a,b,c} are not pairs.
+            List<UtilCollection> items = a.ToList();
+            if (items.Count == 1)
             {
-                if (!isMember(item) && !other.isMember(item))
-                {
-                    return false;
-                }
+                return isMember(items[0]) && other.isMember(items[0]);
             }
-            return true;
+            if (items.Count == 2)
+            {
+                return (isMember(items[0]) && other.isMember(items[1]))
+                    || (isMember(items[1]) && other.isMember(items[0]));
+            }
+            return false;
         };
         Func<UtilCollection> _genSet = () =>
         {
@@ -123,14 +136,20 @@ class SetDescriptor
 
         Func<UtilCollection, bool> _isMember = (a) => isMember(a) || other.isMember(a);
         Func<UtilCollection> _genSet = () => genSet().Union(other.genSet());
-        return new SetDescriptor(map, _isMember, _genSet);
+        return new SetDescriptor(map, _isMember, _genSet) { collection = Combined(other, (a, b) => a.Union(b)) };
     }
 
     public SetDescriptor Intersect(SetDescriptor other)
     {
         Func<UtilCollection, bool> _isMember = (a) => isMember(a) && other.isMember(a);
         Func<UtilCollection> _genSet = () => genSet().Intersect(other.genSet());
-        return new SetDescriptor(map, _isMember, _genSet);
+        return new SetDescriptor(map, _isMember, _genSet) { collection = Combined(other, (a, b) => a.Intersect(b)) };
+    }
+
+    private Func<UtilCollection>? Combined(SetDescriptor other, Func<UtilCollection, UtilCollection, UtilCollection> op)
+    {
+        Func<UtilCollection>? mine = collection, theirs = other.collection;
+        return mine == null || theirs == null ? null : () => op(mine(), theirs());
     }
 
 }
