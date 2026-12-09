@@ -127,7 +127,7 @@ public class TypeConstraintTests
     [Fact]
     public void IsStringInADfaDefinition()
     {
-        string grammar = "{((N,A,E,S,F),I) | N is set, A is set, E is N cross A cross N, S is string, F is set, I is string}";
+        string grammar = "{((N,A,E,S,F),I) | N is set, A is set, E subset N cross A cross N, S is string, F is set, I is string}";
         StringParser parser = new(grammar);
         parser.parse("(({q0,q1},{0,1},{(q0,0,q1),(q1,1,q0)},q0,{q1}),0110)");
         Assert.Equal("q0", parser["S"].ToString());
@@ -138,5 +138,18 @@ public class TypeConstraintTests
         SpadeParseException e = Assert.Throws<SpadeParseException>(() => Parse(grammar, "(({q0,q1},{0,1},{(q0,0,q1)},{q0},{q1}),0110)"));
         Assert.Equal("Constraint S is string failed: {q0} is not a string", e.Message);
         Assert.Equal("S", e.Part);
+    }
+
+    // "E is N cross A cross N" makes E one transition, a member of N cross A cross N, so a set of
+    // transitions fails it; a DFA's transitions are "E subset N cross A cross N".
+    [Fact]
+    public void IsCrossMeansOneTransition()
+    {
+        string grammar = "{((N,A,E,S,F),I) | N is set, A is set, E is N cross A cross N, S is string, F is set, I is string}";
+        Parse(grammar, "(({q0,q1},{0,1},(q0,0,q1),q0,{q1}),0110)");
+
+        SpadeParseException e = Assert.Throws<SpadeParseException>(() => Parse(grammar, "(({q0,q1},{0,1},{(q0,0,q1),(q1,1,q0)},q0,{q1}),0110)"));
+        Assert.Equal("Constraint E is N cross A cross N failed: {(q0,0,q1),(q1,1,q0)} is not a member", e.Message);
+        Assert.Equal("E", e.Part);
     }
 }
