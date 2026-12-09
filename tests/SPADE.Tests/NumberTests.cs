@@ -77,7 +77,8 @@ public class NumberTests
         SpadeParseException e = Fails("{B | B is number}", Huge);
         Assert.EndsWith(" is not a number", e.Message);
         Assert.Equal("B", e.Part);
-        Assert.Equal(Huge, e.Element);
+        // Shortened like the message, as every Element is.
+        Assert.Equal(Huge.Substring(0, SpadeParseException.MaxTextLength) + "...", e.Element);
     }
 
     [Fact]

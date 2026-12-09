@@ -68,6 +68,8 @@ Returns the string representation of the UtilCollection.
 ### Contains
 Checks if the collection contains another UtilCollection object. Comparison is done by value. Returns true if it contains it, false if it doesn't.
 
+On a set or a list this takes O(1) time on average. A list builds a hash index of its elements on the first call, which hashes, and so freezes, those elements (not the list itself), just as adding them to a set would; see [Collections freeze once hashed](#collections-freeze-once-hashed).
+
 ### Add
 Adds a UtilCollection object to the collection. Throws `InvalidOperationException` if the collection has been hashed (see below).
 

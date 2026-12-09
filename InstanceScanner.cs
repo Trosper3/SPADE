@@ -102,7 +102,7 @@ internal class InstanceScanner
             }
         }
 
-        if (open == '(') return new UtilCollection(items);
+        if (open == '(') return UtilCollection.FromListItems(items);
         return UtilCollection.FromSetItems(items);
     }
 

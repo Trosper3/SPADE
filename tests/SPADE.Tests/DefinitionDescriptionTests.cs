@@ -117,16 +117,13 @@ public class DefinitionDescriptionTests
     }
 
     [Fact]
-    public void UnconstrainedAndUnknownTypesAreAny()
+    public void UnconstrainedPartIsAny()
     {
-        DefinitionDescription d = Describe("{(A,B,C) | B is text, C is graph}");
+        DefinitionDescription d = Describe("{(A,B) | B is set}");
 
         Assert.Equal(PartKind.Any, d["A"].Kind);
+        Assert.Null(d["A"].Of);
         Assert.Empty(d["A"].Constraints);
-        Assert.Equal(PartKind.Any, d["B"].Kind);
-        Assert.Null(d["B"].Of);
-        Assert.Equal(new[] { "B is text" }, d["B"].Constraints);
-        Assert.Equal(PartKind.Any, d["C"].Kind);
     }
 
     [Fact]
@@ -142,23 +139,32 @@ public class DefinitionDescriptionTests
         Assert.Equal(PartKind.Set, d["S"].Kind);
     }
 
-    [Fact]
-    public void CompoundConstraintsAreListedButDontSetKind()
+    // Types parsing doesn't check, compound constraints and constraints on unknown names used to be
+    // described (or skipped) here while parsing ignored or crashed on them; now both reject them.
+    [Theory]
+    [InlineData("{(A,B,C) | B is set, C is graph}")]
+    [InlineData("{(A,B) | B is text}")]
+    [InlineData("{(A,B) | A is set or B is set, not A is int}")]
+    [InlineData("{N | N is set, X is int}")]
+    public void ConstraintsParsingCantCheckAreRejected(string definition)
     {
-        DefinitionDescription d = Describe("{(A,B) | A is set or B is set, not A is int}");
-
-        Assert.Equal(PartKind.Any, d["A"].Kind);
-        Assert.Equal(new[] { "A is set or B is set", "not A is int" }, d["A"].Constraints);
-        Assert.Equal(new[] { "A is set or B is set" }, d["B"].Constraints);
+        FormatException e = Assert.Throws<FormatException>(() => Describe(definition));
+        Assert.Contains("can't be checked", e.Message);
     }
 
-    [Fact]
-    public void ConstraintsOnUnknownNamesAreIgnored()
+    // Every type the validator accepts is described as that type, never as Any.
+    [Theory]
+    [InlineData("set", PartKind.Set)]
+    [InlineData("multiset", PartKind.Multiset)]
+    [InlineData("list", PartKind.List)]
+    [InlineData("int", PartKind.Int)]
+    [InlineData("number", PartKind.Number)]
+    [InlineData("string", PartKind.String)]
+    [InlineData("formula", PartKind.Formula)]
+    [InlineData("cnf", PartKind.Cnf)]
+    public void EveryCheckedTypeHasAKind(string type, PartKind kind)
     {
-        DefinitionDescription d = Describe("{N | N is set, X is int}");
-
-        Assert.Single(d.Parts);
-        Assert.False(d.Contains("X"));
+        Assert.Equal(kind, Describe($"{{X | X is {type}}}")["X"].Kind);
     }
 
     [Fact]
@@ -241,8 +247,7 @@ public class DefinitionDescriptionTests
     public void ValidDefinitionsStillConstructAndParse(string definition, string instance)
     {
         StringParser parser = new(definition);
-        parser.parse(instance);
-        Assert.NotEmpty(parser.map);
+        Assert.NotEmpty(parser.parse(instance).Parts);
     }
 
     [Fact]
