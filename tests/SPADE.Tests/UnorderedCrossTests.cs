@@ -65,4 +65,35 @@ public class UnorderedCrossTests
         Exception e = Assert.ThrowsAny<Exception>(() => Parse(Graph, "({a,b},{a})"));
         Assert.IsNotType<InvalidOperationException>(e);
     }
+
+    // An edge is a pair: {a,b,c} is a hyperedge and {} joins nothing, so neither is an edge.
+    [Theory]
+    [InlineData("({a,b,c},{{a,b,c}})")]
+    [InlineData("({a,b,c},{{}})")]
+    [InlineData("({a,b,c},{{a,b},{a,b,c}})")]
+    public void RejectsEdgesThatAreNotPairs(string instance)
+    {
+        Assert.ThrowsAny<Exception>(() => Parse(Graph, instance));
+    }
+
+    // {a,a} reads as {a}, a self-loop, so a one-node edge is still a pair.
+    [Theory]
+    [InlineData("({a,b,c},{{a,a}})")]
+    [InlineData("({a,b,c},{{a}})")]
+    [InlineData("({a,b,c},{{a,a},{b,c}})")]
+    public void AcceptsSelfLoops(string instance)
+    {
+        StringParser parser = Parse(Graph, instance);
+        Assert.Equal(new UtilCollection(instance)[1], parser["E"]);
+    }
+
+    // With different sets on each side, each element of the pair must come from its own side.
+    [Fact]
+    public void PairTakesOneElementFromEachSide()
+    {
+        const string bipartite = "{(L,R,E) | L is set, R is set, E subset L unorderedcross R}";
+        Assert.Equal(2, Parse(bipartite, "({a,b},{x,y},{{a,x},{y,b}})")["E"].Count());
+        Assert.ThrowsAny<Exception>(() => Parse(bipartite, "({a,b},{x,y},{{a,b}})"));
+        Assert.ThrowsAny<Exception>(() => Parse(bipartite, "({a,b},{x,y},{{a}})"));
+    }
 }
