@@ -61,6 +61,21 @@ public class MultisetTests
         Assert.Equal(2, multiset.CountOf(new UtilCollection("1")));
     }
 
+    // A set read without duplicates keeps no copy of its elements as written, until one is added.
+    [Fact]
+    public void AddingTheFirstDuplicateKeepsCounts()
+    {
+        UtilCollection set = new UtilCollection("{1,2}");
+        Assert.Equal(2, set.AsMultiset().Count());
+
+        set.Add(new UtilCollection("2"));
+        set.Add(new UtilCollection("3"));
+        UtilCollection multiset = set.AsMultiset();
+        Assert.Equal(4, multiset.Count());
+        Assert.Equal(2, multiset.CountOf(new UtilCollection("2")));
+        Assert.Equal(3, set.Count());
+    }
+
     [Fact]
     public void SetBuiltInCodeBecomesMultisetOfItsElements()
     {

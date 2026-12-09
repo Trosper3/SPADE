@@ -8,9 +8,22 @@ namespace SPADE;
 
 public class UtilCollection
 {
-    private HashSet<UtilCollection> set = new HashSet<UtilCollection>();
-    private List<UtilCollection> list = new List<UtilCollection>();
+    // Made only when needed: a value uses neither, a set only `set`, a list only `list`. An
+    // instance can hold millions of values, and two empty containers each more than doubled them.
+    private HashSet<UtilCollection>? set;
+    private List<UtilCollection>? list;
     private string? value;
+
+    // Shared stand-ins for a container not made yet. Only ever read, never changed.
+    private static readonly HashSet<UtilCollection> NoSet = new();
+    private static readonly List<UtilCollection> NoList = new();
+
+    // A list's elements, hashed, so Contains on a list takes O(1) on average instead of a scan:
+    // checking "S subset L" for a list L was O(n²). Built on the first Contains, kept in step by
+    // Add, and dropped when an element is replaced. Building it hashes, and so freezes, the
+    // elements (not the list), as putting them in a set would. On a frozen list it never goes
+    // stale, and building it twice from two threads at once only wastes work.
+    private volatile HashSet<UtilCollection>? index;
 
     private bool isOrdered;
     private bool isValue;
@@ -21,8 +34,10 @@ public class UtilCollection
     private Dictionary<UtilCollection, int>? counts;
 
     // For a set read from an instance string: every element as written, duplicates included,
-    // so the set can still be read as a multiset if its definition says so.
+    // so the set can still be read as a multiset if its definition says so. Null until there is
+    // a duplicate, since until then it would hold the same elements as `set`.
     private List<UtilCollection>? occurrences;
+    private bool tracksOccurrences;
 
     // Set the first time this collection is hashed. A HashSet keeps an element under the hash it
     // had when it went in, so changing the element (or anything inside it) afterwards would leave
@@ -54,6 +69,7 @@ public class UtilCollection
         isMultiset = parsed.isMultiset;
         counts = parsed.counts;
         occurrences = parsed.occurrences;
+        tracksOccurrences = parsed.tracksOccurrences;
     }
 
     internal static UtilCollection FromValue(string value)
@@ -61,10 +77,30 @@ public class UtilCollection
         return new UtilCollection { value = value, isValue = true };
     }
 
-    // Copies items, like the constructors, so the caller's list can't change this set later.
+    // The scanner's own lists, taken over rather than copied: nothing else holds them.
+    internal static UtilCollection FromListItems(List<UtilCollection> items)
+    {
+        items.TrimExcess();
+        return new UtilCollection { list = items, isOrdered = true };
+    }
+
+    // A set read from an instance string keeps its elements as written only when some were
+    // duplicates; without duplicates they are just the set's own elements.
     internal static UtilCollection FromSetItems(List<UtilCollection> items)
     {
-        return new UtilCollection(items.ToHashSet()) { occurrences = new List<UtilCollection>(items) };
+        UtilCollection result = FromOwnedSet(new HashSet<UtilCollection>(items));
+        result.tracksOccurrences = true;
+        if (result.set!.Count != items.Count)
+        {
+            items.TrimExcess();
+            result.occurrences = items;
+        }
+        return result;
+    }
+
+    private static UtilCollection FromOwnedSet(HashSet<UtilCollection> items)
+    {
+        return new UtilCollection { set = items };
     }
 
     public UtilCollection(HashSet<string> set_)
@@ -105,13 +141,15 @@ public class UtilCollection
         get
         {
             if (!isOrdered) throw new InvalidOperationException("Cannot index into a set");
-            return list[index];
+            return ListOrEmpty[index];
         }
         set
         {
             if (!isOrdered) throw new InvalidOperationException("Cannot index into a set");
             ThrowIfFrozen();
-            list[index] = value;
+            ListOrEmpty[index] = value;
+            // The old element may not be anywhere else in the list now, so start the index again.
+            this.index = null;
         }
     }
 
@@ -120,15 +158,22 @@ public class UtilCollection
         ThrowIfFrozen();
         if (isMultiset)
         {
-            list.Add(item);
+            (list ??= new()).Add(item);
             counts![item] = CountOf(item) + 1;
         }
         else if (isOrdered)
         {
-            list.Add(item);
+            (list ??= new()).Add(item);
+            index?.Add(item);
         }
         else
         {
+            set ??= new();
+            if (tracksOccurrences && occurrences == null && set.Contains(item))
+            {
+                // The first duplicate: from here on the elements as written differ from the set's.
+                occurrences = set.ToList();
+            }
             set.Add(item);
             occurrences?.Add(item);
         }
@@ -139,9 +184,9 @@ public class UtilCollection
         if (isValue) throw new InvalidOperationException("Cannot enumerate over a value");
 
         if (isOrdered || isMultiset)
-            return list.GetEnumerator();
+            return ListOrEmpty.GetEnumerator();
         else
-            return set.GetEnumerator();
+            return SetOrEmpty.GetEnumerator();
     }
 
     public void assertPair(int len)
@@ -202,7 +247,7 @@ public class UtilCollection
         if (isMultiset) return this;
 
         UtilCollection multiset = new UtilCollection { isMultiset = true, counts = new() };
-        foreach (UtilCollection item in occurrences ?? set.ToList())
+        foreach (UtilCollection item in occurrences ?? SetOrEmpty.ToList())
         {
             multiset.Add(item);
         }
@@ -214,8 +259,8 @@ public class UtilCollection
     {
         if (isValue) throw new InvalidOperationException("Cannot count in a value");
         if (isMultiset) return counts!.TryGetValue(item, out int n) ? n : 0;
-        if (isOrdered) return list.Count(x => x.Equals(item));
-        return set.Contains(item) ? 1 : 0;
+        if (isOrdered) return ListOrEmpty.Count(x => x.Equals(item));
+        return SetOrEmpty.Contains(item) ? 1 : 0;
     }
 
     /// <summary>
@@ -227,7 +272,7 @@ public class UtilCollection
         if (isValue || isOrdered || other.isValue || other.isOrdered)
             throw new InvalidOperationException("IsSubsetOf needs two sets or multisets");
 
-        IEnumerable<UtilCollection> distinct = isMultiset ? counts!.Keys : set;
+        IEnumerable<UtilCollection> distinct = isMultiset ? counts!.Keys : SetOrEmpty;
         return distinct.All(item => CountOf(item) <= other.CountOf(item));
     }
 
@@ -239,22 +284,34 @@ public class UtilCollection
         }
         if (isOrdered)
         {
-            return list.Contains(collection);
+            return ListIndex().Contains(collection);
         }
         else
         {
-            return set.Contains(collection);
+            return SetOrEmpty.Contains(collection);
         }
+    }
+
+    private HashSet<UtilCollection> ListIndex()
+    {
+        HashSet<UtilCollection>? built = index;
+        if (built == null)
+        {
+            // Filled before it is shared, so another thread never sees it half built.
+            built = new HashSet<UtilCollection>(ListOrEmpty);
+            index = built;
+        }
+        return built;
     }
     public int Count()
     {
         if (isOrdered || isMultiset)
         {
-            return list.Count;
+            return ListOrEmpty.Count;
         }
         else
         {
-            return set.Count;
+            return SetOrEmpty.Count;
         }
     }
 
@@ -271,7 +328,7 @@ public class UtilCollection
         {
             // Each element occurs as often as in whichever side has fewer.
             UtilCollection result = new UtilCollection { isMultiset = true, counts = new() };
-            foreach (UtilCollection item in list)
+            foreach (UtilCollection item in ListOrEmpty)
             {
                 if (result.CountOf(item) < other.CountOf(item)) result.Add(item);
             }
@@ -279,7 +336,7 @@ public class UtilCollection
         }
         if (!isOrdered)
         {
-            return new UtilCollection(set.Intersect(other.set).ToHashSet());
+            return FromOwnedSet(SetOrEmpty.Intersect(other.SetOrEmpty).ToHashSet());
         }
         else
         {
@@ -295,8 +352,8 @@ public class UtilCollection
         {
             // Each element occurs as often as in whichever side has more.
             UtilCollection result = new UtilCollection { isMultiset = true, counts = new() };
-            foreach (UtilCollection item in list) result.Add(item);
-            foreach (UtilCollection item in other.list)
+            foreach (UtilCollection item in ListOrEmpty) result.Add(item);
+            foreach (UtilCollection item in other.ListOrEmpty)
             {
                 if (result.CountOf(item) < other.CountOf(item)) result.Add(item);
             }
@@ -304,7 +361,7 @@ public class UtilCollection
         }
         if (!isOrdered)
         {
-            return new UtilCollection(set.Union(other.set).ToHashSet());
+            return FromOwnedSet(SetOrEmpty.Union(other.SetOrEmpty).ToHashSet());
         }
         else
         {
@@ -342,18 +399,18 @@ public class UtilCollection
 
         if (isMultiset)
         {
-            return list.Count == other.list.Count
+            return ListOrEmpty.Count == other.ListOrEmpty.Count
                 && counts!.Count == other.counts!.Count
                 && counts.All(entry => other.CountOf(entry.Key) == entry.Value);
         }
 
         if (isOrdered)
         {
-            return list.SequenceEqual(other.list);
+            return ListOrEmpty.SequenceEqual(other.ListOrEmpty);
         }
         else
         {
-            return set.SetEquals(other.set);
+            return SetOrEmpty.SetEquals(other.SetOrEmpty);
         }
     }
 
@@ -408,7 +465,7 @@ public class UtilCollection
         {
             HashCode hash = new HashCode();
             hash.Add(isOrdered);
-            foreach (UtilCollection item in list)
+            foreach (UtilCollection item in ListOrEmpty)
             {
                 hash.Add(item);
             }
@@ -419,22 +476,22 @@ public class UtilCollection
         {
             // Order-independent, like a set, but every occurrence counts.
             int total = 0;
-            foreach (UtilCollection item in list)
+            foreach (UtilCollection item in ListOrEmpty)
             {
                 total = unchecked(total + item.GetHashCode());
             }
-            return HashCode.Combine(isOrdered, isMultiset, list.Count, total);
+            return HashCode.Combine(isOrdered, isMultiset, ListOrEmpty.Count, total);
         }
 
         // Sets are equal regardless of order, so combine element hashes with
         // an order-independent sum rather than hashing ToString(), which
         // follows insertion order.
         int sum = 0;
-        foreach (UtilCollection item in set)
+        foreach (UtilCollection item in SetOrEmpty)
         {
             sum = unchecked(sum + item.GetHashCode());
         }
-        return HashCode.Combine(isOrdered, set.Count, sum);
+        return HashCode.Combine(isOrdered, SetOrEmpty.Count, sum);
     }
 
     public List<UtilCollection> ToList()
@@ -442,18 +499,22 @@ public class UtilCollection
         if (isMultiset)
         {
             // A copy, so changes to it can't get out of step with the counts.
-            return new List<UtilCollection>(list);
+            return new List<UtilCollection>(ListOrEmpty);
         }
         if (isOrdered)
         {
             // A copy, so changes to it can't reach a collection that may already be frozen.
-            return new List<UtilCollection>(list);
+            return new List<UtilCollection>(ListOrEmpty);
         }
         else
         {
-            return set.ToList();
+            return SetOrEmpty.ToList();
         }
     }
+
+    private HashSet<UtilCollection> SetOrEmpty => set ?? NoSet;
+
+    private List<UtilCollection> ListOrEmpty => list ?? NoList;
 
     override public string ToString()
     {
