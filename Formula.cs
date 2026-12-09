@@ -80,7 +80,7 @@ public abstract class Formula : IEquatable<Formula>
     {
         if (value == null) throw new ArgumentNullException(nameof(value));
         if (!value.IsValue())
-            throw new SpadeParseException($"{value} is a set or list, not a formula. A formula with ( ) or , in it is written in double quotes in an instance, like \"(x1 | x2) & x3\"");
+            throw new SpadeParseException($"{value.ToShortString(SpadeParseException.MaxTextLength)} is a set or list, not a formula. A formula with ( ) or , in it is written in double quotes in an instance, like \"(x1 | x2) & x3\"");
         return value.ToString();
     }
 

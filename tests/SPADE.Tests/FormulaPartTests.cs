@@ -164,4 +164,24 @@ public class FormulaPartTests
         Assert.Contains($"at most {Formula.MaxDepth} levels", e.Message);
         Assert.Equal("phi", e.Part);
     }
+
+    // A huge variable name or a huge set where a formula belongs makes a small error (#25).
+    [Fact]
+    public void HugeFormulaTextMakesASmallError()
+    {
+        int limit = SpadeParseException.MaxTextLength + 3;
+        string name = new string('v', 1_000_000);
+
+        SpadeParseException e = Fails("{phi | phi is cnf}", $"\"{name} {name}\"");
+        Assert.Equal("phi", e.Part);
+        Assert.True(e.Message.Length < 400, $"message is {e.Message.Length} characters");
+        Assert.True(e.Element!.Length <= limit);
+        SpadeParseException inner = Assert.IsType<SpadeParseException>(e.InnerException);
+        Assert.True(inner.Found!.Length <= limit + 2);
+        Assert.True(inner.Message.Length < 300);
+
+        string bigSet = "{" + string.Join(",", Enumerable.Range(0, 100_000)) + "}";
+        SpadeParseException notAValue = Assert.Throws<SpadeParseException>(() => Formula.Parse(new UtilCollection(bigSet)));
+        Assert.True(notAValue.Message.Length < 300);
+    }
 }

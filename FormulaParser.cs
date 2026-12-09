@@ -33,7 +33,8 @@ internal sealed class FormulaParser
 
     private readonly record struct Token(Kind Kind, string Text, int Position)
     {
-        public string Describe() => Kind == Kind.End ? "end of input" : $"'{Text}'";
+        // Shortened like other instance text in errors, so a huge variable name makes a small error.
+        public string Describe() => Kind == Kind.End ? "end of input" : $"'{SpadeParseException.Shorten(Text)}'";
     }
 
     private readonly List<Token> tokens;

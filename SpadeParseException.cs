@@ -14,7 +14,7 @@ public class SpadeParseException : FormatException
     public const int MaxTextLength = 60;
 
     // Cuts instance text the same way messages do.
-    private static string? Shorten(string? text)
+    internal static string? Shorten(string? text)
     {
         return text == null || text.Length <= MaxTextLength ? text : text.Substring(0, MaxTextLength) + "...";
     }
@@ -31,7 +31,10 @@ public class SpadeParseException : FormatException
     /// <summary>What the parser expected at <see cref="Position"/>, when the error has one.</summary>
     public string? Expected { get; }
 
-    /// <summary>What the parser found instead, when the error has one.</summary>
+    /// <summary>
+    /// What the parser found instead, when the error has one. Cut to <see cref="MaxTextLength"/> characters
+    /// and "..." when longer, such as a very long variable name in a formula.
+    /// </summary>
     public string? Found { get; }
 
     /// <summary>
@@ -81,7 +84,7 @@ public class SpadeParseException : FormatException
     {
         Position = position;
         Expected = expected;
-        Found = found;
+        Found = Shorten(found);
     }
 
     // An error caused by another, such as a failed "is formula" check caused by the formula's syntax error.
