@@ -48,7 +48,7 @@ catch (SpadeParseException e)
 }
 ```
 
-To act on an error without reading its message, use its properties. When a constraint or type check fails, `Part` names the part of the outer format it belongs to and `Element` holds the member or value that failed, in full even when the message shortens it. When that element is missing a piece from another part, `MissingValue` and `ExpectedIn` name the piece and the part:
+To act on an error without reading its message, use its properties. When a constraint or type check fails, `Part` names the part of the outer format it belongs to and `Element` holds the member or value that failed. When that element is missing a piece from another part, `MissingValue` and `ExpectedIn` name the piece and the part:
 
 ```c#
 StringParser graph = new("{(N,E) | N is set, E subset N unorderedcross N}");
@@ -62,6 +62,8 @@ catch (SpadeParseException e)
     Console.WriteLine($"{e.Part} {e.Element} {e.MissingValue} {e.ExpectedIn}"); // E {1,9} 9 N
 }
 ```
+
+Like the message, `Element` and `MissingValue` repeat at most `SpadeParseException.MaxTextLength` (60) characters of the instance, followed by `...` when cut, so an error about a huge part is still small enough to log or send back.
 
 A failure inside a nested set, like `w is int` in `E subset {(e,w) | ...}`, belongs to the outer part (`E`) and the member of it that failed. `MissingValue` and `ExpectedIn` are null when the set isn't built from parts, as in `S subset int`, and all four are null for text that can't be read or a shape that doesn't match the definition string.
 

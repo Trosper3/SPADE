@@ -27,12 +27,11 @@ class ConstraintDescriptor
         text = _text;
     }
 
-    // Values in error messages are shortened, so a huge instance doesn't make a huge message.
+    // Values in error messages and error properties are shortened, so a huge instance doesn't make
+    // a huge message or property.
     public static string Describe(UtilCollection collection)
     {
-        const int maxLength = 60;
-        string s = collection.ToString();
-        return s.Length <= maxLength ? s : s.Substring(0, maxLength) + "...";
+        return collection.ToShortString(SpadeParseException.MaxTextLength);
     }
 
     // The types "X is ..." can check, besides int (its own token). The grammar also accepts other
@@ -44,13 +43,13 @@ class ConstraintDescriptor
     public bool DeclaresMultiset => definition == "is" && built_in == "multiset";
 
     // The failure belongs to this constraint's name, so a caller can find the part without reading
-    // the message (#19). The element is kept in full; the message shortens it.
+    // the message (#19). The element is shortened like the message, since a server may echo it.
     private SpadeParseException Failure(string reason, UtilCollection element, (string Value, string Part)? missing = null)
     {
         return new SpadeParseException($"Constraint {text} failed: {reason}")
         {
             Part = term,
-            Element = element.ToString(),
+            Element = Describe(element),
             MissingValue = missing?.Value,
             ExpectedIn = missing?.Part,
         };
@@ -79,7 +78,7 @@ class ConstraintDescriptor
             // {(e,w) | ...}. The message stays, but the error belongs to this part
             // and item. A missing piece is dropped if its part is a nested name.
             bool nested = e.ExpectedIn == null || set!.declaredNames.Contains(e.ExpectedIn);
-            throw e.BelongingTo(term, item.ToString(), nested ? null : e.MissingValue, nested ? null : e.ExpectedIn);
+            throw e.BelongingTo(term, Describe(item), nested ? null : e.MissingValue, nested ? null : e.ExpectedIn);
         }
     }
 

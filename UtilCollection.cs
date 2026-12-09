@@ -524,25 +524,38 @@ public class UtilCollection
         }
 
         StringBuilder sb = new StringBuilder();
-        AppendTo(sb);
+        AppendTo(sb, int.MaxValue);
         return sb.ToString();
     }
 
-    // Builds the text in one buffer; adding strings with += copied it once per element.
-    private void AppendTo(StringBuilder sb)
+    /// <summary>
+    /// The text, cut to <paramref name="maxLength"/> characters and "..." when it is longer. Stops
+    /// building once past the limit, so a short description of a huge collection stays cheap.
+    /// </summary>
+    internal string ToShortString(int maxLength)
+    {
+        StringBuilder sb = new StringBuilder();
+        AppendTo(sb, maxLength + 1);
+        return sb.Length <= maxLength ? sb.ToString() : sb.ToString(0, maxLength) + "...";
+    }
+
+    // Builds the text in one buffer; adding strings with += copied it once per element. Stops once
+    // the buffer holds limit characters.
+    private void AppendTo(StringBuilder sb, int limit)
     {
         if (isValue)
         {
-            sb.Append(value);
+            sb.Append(value, 0, Math.Min(value!.Length, Math.Max(0, limit - sb.Length)));
             return;
         }
 
         sb.Append(isOrdered ? '(' : '{');
         bool first = true;
-        foreach (UtilCollection item in ToList())
+        foreach (UtilCollection item in this)
         {
+            if (sb.Length >= limit) return;
             if (!first) sb.Append(',');
-            item.AppendTo(sb);
+            item.AppendTo(sb, limit);
             first = false;
         }
         sb.Append(isOrdered ? ')' : '}');

@@ -64,14 +64,14 @@ class SetDescriptor
         map = _map;
         isMember = (checkedColl) => map[name].Contains(checkedColl);
         genSet = () => map[name];
-        missing = (checkedColl) => map[name].Contains(checkedColl) ? null : (checkedColl.ToString(), name);
+        missing = (checkedColl) => map[name].Contains(checkedColl) ? null : (ConstraintDescriptor.Describe(checkedColl), name);
         collection = () => map[name];
     }
 
     public SetDescriptor(Dictionary<String, UtilCollection> _map, BuiltInSet builtInSet)
     {
         map = _map;
-        isMember = (checkedColl) => int.TryParse(checkedColl.ToString(), out _);
+        isMember = (checkedColl) => checkedColl.IsValue() && int.TryParse(checkedColl.ToString(), out _);
         genSet = () => throw new Exception("Can't generate infinite integer set");
     }
 
