@@ -82,12 +82,43 @@ class SetDescriptor
     */
 
 
+    // The sets a cross product is made of, when this descriptor is one: [N, A, N] for "N cross A cross N".
+    private List<SetDescriptor>? crossFactors;
+
     public SetDescriptor Cross(SetDescriptor other)
     {
+        // "N cross A cross N" reads left to right as (N cross A) cross N, but means triples (n,a,m),
+        // as in mathematics, not pairs ((n,a),m). So a cross of a cross adds a factor instead.
+        List<SetDescriptor> factors = new(crossFactors ?? new List<SetDescriptor> { this }) { other };
         Func<UtilCollection, bool> _isMember = (a) =>
-            a.IsOrdered() && a.Count() == 2 && isMember(a[0]) && other.isMember(a[1]);
-        Func<UtilCollection> _genSet = () => genSet().Cross(other.genSet());
-        return new SetDescriptor(map, _isMember, _genSet);
+        {
+            if (!a.IsOrdered() || a.Count() != factors.Count) return false;
+            for (int i = 0; i < factors.Count; i++)
+            {
+                if (!factors[i].isMember(a[i])) return false;
+            }
+            return true;
+        };
+        Func<UtilCollection> _genSet = () =>
+        {
+            List<List<UtilCollection>> tuples = new() { new() };
+            foreach (SetDescriptor factor in factors)
+            {
+                List<List<UtilCollection>> longer = new();
+                foreach (List<UtilCollection> tuple in tuples)
+                {
+                    foreach (UtilCollection item in factor.genSet())
+                    {
+                        longer.Add(new List<UtilCollection>(tuple) { item });
+                    }
+                }
+                tuples = longer;
+            }
+            UtilCollection set = new("{}");
+            foreach (List<UtilCollection> tuple in tuples) set.Add(new UtilCollection(tuple));
+            return set;
+        };
+        return new SetDescriptor(map, _isMember, _genSet) { crossFactors = factors };
     }
 
     public SetDescriptor UnorderedCross(SetDescriptor other)
