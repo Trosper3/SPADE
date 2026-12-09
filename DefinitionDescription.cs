@@ -34,7 +34,7 @@ public enum PartKind
     /// <summary>"subset X", with no "is" type; <see cref="DefinitionPart.Of"/> holds X.</summary>
     Subset,
 
-    /// <summary>"is X" or "in X" where X is another part or a set expression; <see cref="DefinitionPart.Of"/> holds X.</summary>
+    /// <summary>"is X" or "in X" where X is another part or a set expression: the part is one member of X; <see cref="DefinitionPart.Of"/> holds X.</summary>
     Member,
 }
 
@@ -58,7 +58,7 @@ public class DefinitionPart
     /// <summary>Child indices from the outline's root to this part, e.g. [0,1] for E in "((N,E),K)". Empty when the outline is a single name.</summary>
     public IReadOnlyList<int> Path { get; }
 
-    /// <summary>Every top-level constraint that names this part, as written, in definition order.</summary>
+    /// <summary>Every top-level constraint on this part, as written, in definition order. Parsing checks each one.</summary>
     public IReadOnlyList<string> Constraints { get; }
 
     internal DefinitionPart(string name, PartKind kind, string? of, IReadOnlyList<int> path, IReadOnlyList<string> constraints)
@@ -79,6 +79,8 @@ public class DefinitionPart
 /// <summary>
 /// The names and types a definition string declares, read without parsing an instance.
 /// Only the outermost set's format and constraints describe parts; sets nested inside a constraint are part of that constraint's text.
+/// Every constraint described is one parsing checks: a definition with a constraint parsing couldn't check is rejected,
+/// by this and by <see cref="StringParser"/> alike.
 /// </summary>
 public class DefinitionDescription
 {
@@ -123,54 +125,34 @@ public class DefinitionDescription
 
     /// <summary>
     /// Reads a definition string such as "{(N,E) | N is set, E subset N unorderedcross N}".
-    /// Throws FormatException naming the definition string when it can't be read.
+    /// Throws FormatException naming the definition string when it can't be read, or uses a constraint parsing can't check
+    /// (the same message <see cref="StringParser"/>'s constructor gives).
     /// </summary>
     public static DefinitionDescription Parse(string definition)
     {
-        collParser.SetContext set = ThrowingErrorListener.Parse(definition).set();
-        collParser.FormatContext? format = set.format();
-        if (format == null)
-            throw new FormatException($"Definition string \"{definition}\" is a list of values, not a format followed by |");
+        collParser.SetContext set = DefinitionValidator.Read(definition).set();
+        collParser.FormatContext format = set.format();
 
         // Walk the outline once for its text and the path to every name.
         List<(string name, List<int> path)> names = new();
         string outline = WalkOutline(format, new List<int>(), names);
         HashSet<string> nameSet = names.Select(n => n.name).ToHashSet();
 
-        Dictionary<string, List<string>> constraints = new();
+        // DefinitionValidator has made sure every constraint is simple and names a part.
         Dictionary<string, List<collParser.ConstraintContext>> simple = new();
         foreach (string name in nameSet)
-        {
-            constraints[name] = new();
             simple[name] = new();
-        }
-
         foreach (collParser.ConstraintContext constraint in set.constraint())
-        {
-            string text = SourceText(constraint);
-            if (constraint.TERM() != null)
-            {
-                string subject = constraint.TERM().GetText();
-                if (!nameSet.Contains(subject)) continue;
-                constraints[subject].Add(text);
-                simple[subject].Add(constraint);
-                continue;
-            }
-
-            // and / or / not: listed under every part it constrains, but says nothing about kind.
-            HashSet<string> subjects = new();
-            Subjects(constraint, subjects);
-            foreach (string subject in subjects.Where(nameSet.Contains))
-                constraints[subject].Add(text);
-        }
+            simple[constraint.TERM().GetText()].Add(constraint);
 
         List<DefinitionPart> parts = new();
         HashSet<string> seen = new();
         foreach ((string name, List<int> path) in names)
         {
             if (!seen.Add(name)) continue;
-            (PartKind kind, string? of) = Classify(simple[name], nameSet);
-            parts.Add(new DefinitionPart(name, kind, of, path.AsReadOnly(), constraints[name].AsReadOnly()));
+            (PartKind kind, string? of) = Classify(simple[name]);
+            List<string> texts = simple[name].Select(c => SourceText(c)).ToList();
+            parts.Add(new DefinitionPart(name, kind, of, path.AsReadOnly(), texts.AsReadOnly()));
         }
 
         return new DefinitionDescription(outline, parts);
@@ -199,20 +181,8 @@ public class DefinitionDescription
         return open + string.Join(",", texts) + close;
     }
 
-    // The names a compound constraint constrains: the subject of each simple constraint inside it.
-    private static void Subjects(collParser.ConstraintContext constraint, HashSet<string> subjects)
-    {
-        if (constraint.TERM() != null)
-        {
-            subjects.Add(constraint.TERM().GetText());
-            return;
-        }
-        foreach (collParser.ConstraintContext inner in constraint.constraint())
-            Subjects(inner, subjects);
-    }
-
     // An "is set/multiset/list/int/number/string" wins the kind; Of comes from the first subset, else the first membership.
-    private static (PartKind, string?) Classify(List<collParser.ConstraintContext> constraints, HashSet<string> names)
+    private static (PartKind, string?) Classify(List<collParser.ConstraintContext> constraints)
     {
         PartKind? type = null;
         string? subsetOf = null;
@@ -252,9 +222,7 @@ public class DefinitionDescription
                 }
             }
 
-            // "is X" / "in X": a member of another part or of a set expression. A bare word that names
-            // no part (e.g. "is text") isn't something SPADE knows, so it says nothing.
-            if (obj.TERM() != null && !names.Contains(objText)) continue;
+            // "is X" / "in X": a member of another part or of a set expression.
             memberOf ??= objText;
         }
 

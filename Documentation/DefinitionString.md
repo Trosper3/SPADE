@@ -19,6 +19,16 @@ After the symbol "|" is a list of assertions or *constraints* which must be true
 - "is number" checks that a collection is a single decimal number, such as a coordinate or a weight. It accepts an optional `+` or `-` sign, then digits with an optional fractional part, or a fraction with a leading dot: `5`, `-3`, `+7`, `2.5`, `-0.75`, `.5` and `-.5` are all numbers. It rejects exponents (`1e3`, `2E-4`), `NaN` and infinities, a trailing dot (`5.`), more than one dot (`1.2.3`), a sign or dot on its own, thousands separators (`"1,000"`), whitespace inside the number, and anything too large to hold as a double. The decimal point is always `.`, whatever language the machine is set to, so `"2,5"` is not a number. Every value `int` accepts is also a `number`, and a quoted value like `"2.5"` counts the same as `2.5`. Like `int`, `number` is also a set: "S subset number" and "P subset number cross number" (points with real coordinates, as in Convex Hull) both work, as does "P subset {(x,y) | x is number, y is number}". Since `number` is a keyword, it can't be used as a name in the format string or a constraint.
 - "is string" checks that a collection is a single value, not a set, list or multiset. Any value counts, a word like `kitten`, words with spaces like `New York`, or a number like `5`. For example, "{(x,y) | x is string, y is string}" accepts (kitten,sitting) and rejects (kitten,{sitting}). A value with commas or brackets in it can be written in quotes, like "hello, world"; see [quoted values](InstanceString.md#quoted-values). Since `string` is a keyword, it can't be used as a name in the format string or a constraint.
 - "subset" checks that the collection is a subset of the object on the right. An example is "A subset B" which constrains A to be a subset of B. 
+- "in" checks that the collection is one member of the object on the right. "K in N" constrains K to be one of the elements of N. "is" followed by an object other than a type means the same thing, so "u is N" and "e is N unorderedcross N" constrain u to be a node and e to be one edge.
+
+Constraints are checked in the order they are written (an "is multiset" first), and the first one that fails is reported.
+
+#### What a definition string can't say
+Every constraint in a definition string is checked when an instance is parsed. A definition string using something SPADE can't check is rejected with a `FormatException` when the `StringParser` is created, rather than accepted and silently ignored:
+- compound constraints such as "A is set or B is set" or "not A is int" (write simple constraints separated by commas; they must all hold);
+- literal sets or lists such as "N subset {a,b}" (see [Literal](#literal));
+- a constraint on a name its set's format doesn't declare, such as "X is set" in "{N | X is set}", or a reference to a name no enclosing format declares;
+- a type SPADE doesn't check, such as "G is graph", or a type used as a set, such as "N in set" (write "N is set").
 
 ### Objects
 Objects are a type of collection that can be built out of named collections and various operations on those collections. 
@@ -27,12 +37,12 @@ Objects are a type of collection that can be built out of named collections and 
 One way to build an object is with binary operations, building an object out of two other objects. SPADE supports the following:
 - "union" gives the union of two sets, "A union B" results in the union of A and B
 - "intersection" gives the intersection of two sets, "A intersection B" results in the intersection of A and B, or only the elements in both A and B
-- "cross" gives the cross product of two sets, "A cross B" results in a pair of every element of A with every element from B
-- "unorderedcross" similar to cross, it gives the cross product of two sets, but with each element as a set instead of a list, "A unorderedcross B"
+- "cross" gives the cross product of two sets, "A cross B" results in a pair of every element of A with every element from B. A longer chain gives longer lists: the members of "N cross A cross N" are triples such as (1,a,2), not pairs of pairs.
+- "unorderedcross" similar to cross, it gives the cross product of two sets, but with each element as a set instead of a list, "A unorderedcross B". Each member is a pair {a,b}, one element from each side; {a,a} reads as {a}, so a one-element set whose element is in both sets is a member too (a self-loop). {} and {a,b,c} are not members.
 
 #### Set comprehension
 Another way to build an object is with set comprehension. This allows SPADE to nest a definition inside of a larger definition. An example is "S subset {a | a subset U}", which constrains S to be a subset of all possible sets described by the set comprehension, which in this case is all possible subsets of U.
 
 #### Literal
-It will also be possible to specify an object as a literal, using the same format as instance strings, although this is not implemented yet.
+It will also be possible to specify an object as a literal, using the same format as instance strings, although this is not implemented yet. Until then, a definition string with a literal set or list is rejected.
 
